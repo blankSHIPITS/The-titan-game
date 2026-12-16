@@ -1,0 +1,551 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local VirtualUser = game:GetService("VirtualUser")
+local VIM; pcall(function() VIM = game:GetService("VirtualInputManager") end)
+local player = Players.LocalPlayer
+
+local cfg = {
+    farm = false,
+    slash = true,
+    noclip = true,
+    mTool = true,    -- tool:Activate()
+    mClick = true,   -- klik layar (VIM + VirtualUser)
+    mTouch = true,   -- firetouchinterest blade -> nape
+    mRemote = false, -- replay remote hasil LEARN
+    napeNames = { "nape", "weakspot", "weakpoint" },
+    back = 3,
+    up = 0,
+    slashDelay = 0.12,
+    range = 5000,
+}
+
+local conns = {}
+local function track(c) conns[#conns + 1] = c return c end
+
+-- ========== THEME ==========
+local C = {
+    bg = Color3.fromRGB(15, 15, 21), card = Color3.fromRGB(26, 26, 36),
+    accent = Color3.fromRGB(138, 92, 246), on = Color3.fromRGB(52, 211, 153),
+    off = Color3.fromRGB(70, 70, 88), text = Color3.fromRGB(235, 235, 245),
+    sub = Color3.fromRGB(150, 150, 170),
+}
+local function corner(i, r) local c = Instance.new("UICorner") c.CornerRadius = UDim.new(0, r) c.Parent = i return c end
+
+-- ========== GUI ROOT ==========
+local parent = (gethui and gethui()) or player:WaitForChild("PlayerGui")
+local old = parent:FindFirstChild("BlackcoreTitan")
+if old then old:Destroy() end
+local gui = Instance.new("ScreenGui")
+gui.Name = "BlackcoreTitan"
+gui.ResetOnSpawn = false
+gui.Parent = parent
+
+local FULL = UDim2.new(0, 270, 0, 330)
+local win = Instance.new("Frame")
+win.Size = FULL
+win.Position = UDim2.new(0, 20, 0.2, 0)
+win.BackgroundColor3 = C.bg
+win.BorderSizePixel = 0
+win.ClipsDescendants = true
+win.Parent = gui
+corner(win, 14)
+local ws = Instance.new("UIStroke") ws.Color = C.accent ws.Thickness = 1.2 ws.Transparency = 0.3 ws.Parent = win
+
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1, 0, 0, 40)
+header.BackgroundColor3 = C.card
+header.BorderSizePixel = 0
+header.Parent = win
+
+local title = Instance.new("TextLabel")
+title.BackgroundTransparency = 1
+title.Position = UDim2.new(0, 14, 0, 0)
+title.Size = UDim2.new(1, -90, 1, 0)
+title.Text = "BLACKCORE X  •  TITAN"
+title.TextColor3 = C.text
+title.Font = Enum.Font.GothamBold
+title.TextSize = 13
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = header
+
+local function headBtn(txt, xoff, col)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(0, 26, 0, 26)
+    b.Position = UDim2.new(1, xoff, 0.5, -13)
+    b.BackgroundColor3 = col
+    b.Text = txt
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 14
+    b.AutoButtonColor = true
+    b.Parent = header
+    corner(b, 8)
+    return b
+end
+local minBtn = headBtn("–", -64, C.off)
+local closeBtn = headBtn("×", -34, Color3.fromRGB(190, 60, 70))
+
+local scroll = Instance.new("ScrollingFrame")
+scroll.Position = UDim2.new(0, 8, 0, 48)
+scroll.Size = UDim2.new(1, -16, 1, -56)
+scroll.BackgroundTransparency = 1
+scroll.BorderSizePixel = 0
+scroll.ScrollBarThickness = 3
+scroll.ScrollBarImageColor3 = C.accent
+scroll.CanvasSize = UDim2.new()
+scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+scroll.ScrollingDirection = Enum.ScrollingDirection.Y
+scroll.Parent = win
+local list = Instance.new("UIListLayout") list.Padding = UDim.new(0, 6) list.Parent = scroll
+local pad = Instance.new("UIPadding") pad.PaddingRight = UDim.new(0, 6) pad.PaddingBottom = UDim.new(0, 6) pad.Parent = scroll
+
+-- Orb (mode tertutup)
+local orb = Instance.new("TextButton")
+orb.Size = UDim2.new(0, 46, 0, 46)
+orb.Position = win.Position
+orb.BackgroundColor3 = C.accent
+orb.Text = "B"
+orb.TextColor3 = Color3.new(1, 1, 1)
+orb.Font = Enum.Font.GothamBlack
+orb.TextSize = 20
+orb.Visible = false
+orb.Parent = gui
+corner(orb, 23)
+
+-- Drag helper
+local function makeDraggable(handle, target)
+    local st = { dragged = false }
+    local dragging, startIn, startPos
+    track(handle.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging, st.dragged = true, false
+            startIn, startPos = i.Position, target.Position
+            i.Changed:Connect(function()
+                if i.UserInputState == Enum.UserInputState.End then dragging = false end
+            end)
+        end
+    end))
+    track(UIS.InputChanged:Connect(function(i)
+        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+            local d = i.Position - startIn
+            if d.Magnitude > 6 then st.dragged = true end
+            target.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end))
+    return st
+end
+makeDraggable(header, win)
+local orbDrag = makeDraggable(orb, orb)
+
+local function openWin()
+    win.Position = orb.Position
+    orb.Visible = false
+    win.Size = UDim2.new(0, 270, 0, 0)
+    win.Visible = true
+    TweenService:Create(win, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = FULL }):Play()
+end
+local function closeWin()
+    orb.Position = win.Position
+    local t = TweenService:Create(win, TweenInfo.new(0.18), { Size = UDim2.new(0, 270, 0, 0) })
+    t:Play()
+    t.Completed:Wait()
+    win.Visible = false
+    orb.Visible = true
+end
+minBtn.MouseButton1Click:Connect(closeWin)
+orb.MouseButton1Click:Connect(function() if not orbDrag.dragged then openWin() end end)
+
+-- ========== UI COMPONENTS ==========
+local function card(h)
+    local f = Instance.new("Frame")
+    f.Size = UDim2.new(1, 0, 0, h or 38)
+    f.BackgroundColor3 = C.card
+    f.BorderSizePixel = 0
+    f.Parent = scroll
+    corner(f, 9)
+    return f
+end
+local function lbl(parent, text, size, color, xalign)
+    local l = Instance.new("TextLabel")
+    l.BackgroundTransparency = 1
+    l.Text = text
+    l.TextColor3 = color or C.text
+    l.Font = Enum.Font.GothamMedium
+    l.TextSize = size or 12
+    l.TextXAlignment = xalign or Enum.TextXAlignment.Left
+    l.Parent = parent
+    return l
+end
+
+local statusCard = card(34)
+local status = lbl(statusCard, "Status: idle", 11, C.sub)
+status.Position = UDim2.new(0, 12, 0, 0)
+status.Size = UDim2.new(1, -24, 1, 0)
+local function setStatus(t) status.Text = "Status: " .. t end
+
+local function section(text)
+    local l = lbl(scroll, string.upper(text), 10, C.accent)
+    l.Size = UDim2.new(1, 0, 0, 16)
+    l.Font = Enum.Font.GothamBold
+end
+
+local function addToggle(text, init, cb)
+    local row = card(38)
+    local l = lbl(row, text, 12)
+    l.Position = UDim2.new(0, 12, 0, 0)
+    l.Size = UDim2.new(1, -70, 1, 0)
+    local sw = Instance.new("Frame")
+    sw.Size = UDim2.new(0, 40, 0, 20)
+    sw.Position = UDim2.new(1, -52, 0.5, -10)
+    sw.BorderSizePixel = 0
+    sw.Parent = row
+    corner(sw, 10)
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.new(0, 16, 0, 16)
+    knob.BackgroundColor3 = Color3.new(1, 1, 1)
+    knob.BorderSizePixel = 0
+    knob.Parent = sw
+    corner(knob, 8)
+    local state = init
+    local function render(anim)
+        local ti = TweenInfo.new(anim and 0.15 or 0)
+        TweenService:Create(sw, ti, { BackgroundColor3 = state and C.on or C.off }):Play()
+        TweenService:Create(knob, ti, { Position = state and UDim2.new(1, -18, 0, 2) or UDim2.new(0, 2, 0, 2) }):Play()
+    end
+    render(false)
+    local btn = Instance.new("TextButton")
+    btn.BackgroundTransparency = 1
+    btn.Size = UDim2.new(1, 0, 1, 0)
+    btn.Text = ""
+    btn.Parent = row
+    btn.MouseButton1Click:Connect(function()
+        state = not state
+        render(true)
+        cb(state)
+    end)
+    return function(v) state = v render(true) end
+end
+
+local function addStepper(text, value, minV, maxV, step, fmt, cb)
+    local row = card(38)
+    local l = lbl(row, text, 12)
+    l.Position = UDim2.new(0, 12, 0, 0)
+    l.Size = UDim2.new(0.4, 0, 1, 0)
+    local function sb(t, x)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(0, 26, 0, 26)
+        b.Position = UDim2.new(1, x, 0.5, -13)
+        b.BackgroundColor3 = C.off
+        b.Text = t
+        b.TextColor3 = Color3.new(1, 1, 1)
+        b.Font = Enum.Font.GothamBold
+        b.TextSize = 14
+        b.Parent = row
+        corner(b, 7)
+        return b
+    end
+    local minus, plus = sb("-", -108), sb("+", -36)
+    local val = lbl(row, "", 12, C.text, Enum.TextXAlignment.Center)
+    val.Position = UDim2.new(1, -80, 0, 0)
+    val.Size = UDim2.new(0, 42, 1, 0)
+    local function render() val.Text = string.format(fmt, value) end
+    render()
+    local function change(d)
+        value = math.clamp(math.floor((value + d) * 100 + 0.5) / 100, minV, maxV)
+        render()
+        cb(value)
+    end
+    minus.MouseButton1Click:Connect(function() change(-step) end)
+    plus.MouseButton1Click:Connect(function() change(step) end)
+end
+
+local function addButton(text, cb)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, 0, 0, 36)
+    b.BackgroundColor3 = C.accent
+    b.Text = text
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 12
+    b.Parent = scroll
+    corner(b, 9)
+    b.MouseButton1Click:Connect(function() cb(b) end)
+    return b
+end
+
+-- ========== TITAN LOGIC ==========
+local currentNape, currentModel
+local lastScan = 0
+local savedCollide = {}
+
+local function isNape(inst)
+    if not inst:IsA("BasePart") then return false end
+    local n = inst.Name:lower()
+    for _, k in ipairs(cfg.napeNames) do
+        if n == k or n:find(k, 1, true) then return true end
+    end
+    return false
+end
+
+local function titanAlive(model)
+    if not model or not model.Parent then return false end
+    local hum = model:FindFirstChildOfClass("Humanoid")
+    return not (hum and hum.Health <= 0)
+end
+
+local function findNearestNape(hrp)
+    local best, bestDist = nil, cfg.range
+    for _, d in ipairs(workspace:GetDescendants()) do
+        if isNape(d) then
+            local model = d:FindFirstAncestorOfClass("Model")
+            if model and not Players:GetPlayerFromCharacter(model) and titanAlive(model) then
+                local dist = (d.Position - hrp.Position).Magnitude
+                if dist < bestDist then best, bestDist = d, dist end
+            end
+        end
+    end
+    return best
+end
+
+local function setNoclip(char, on)
+    for _, p in ipairs(char:GetDescendants()) do
+        if p:IsA("BasePart") then
+            if on then
+                if savedCollide[p] == nil then savedCollide[p] = p.CanCollide end
+                p.CanCollide = false
+            elseif savedCollide[p] ~= nil then
+                p.CanCollide = savedCollide[p]
+                savedCollide[p] = nil
+            end
+        end
+    end
+end
+
+local function follow()
+    if not cfg.farm then return end
+    local char = player.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not (hrp and hum) or hum.Health <= 0 then return end
+
+    if not (currentNape and currentNape.Parent and titanAlive(currentModel)) then
+        currentNape, currentModel = nil, nil
+        if tick() - lastScan > 0.25 then
+            lastScan = tick()
+            currentNape = findNearestNape(hrp)
+            currentModel = currentNape and currentNape:FindFirstAncestorOfClass("Model")
+            setStatus(currentNape and ("target: " .. currentModel.Name) or "nyari titan...")
+        end
+    end
+
+    if currentNape then
+        if not hum.PlatformStand then hum.PlatformStand = true end
+        local pos = (currentNape.CFrame * CFrame.new(0, cfg.up, cfg.back)).Position
+        hrp.CFrame = CFrame.lookAt(pos, currentNape.Position)
+        hrp.AssemblyLinearVelocity = Vector3.zero
+        hrp.AssemblyAngularVelocity = Vector3.zero
+    end
+end
+track(RunService.Heartbeat:Connect(follow))
+track(RunService.RenderStepped:Connect(follow)) -- sync visual biar nggak kedip
+
+track(RunService.Stepped:Connect(function()
+    local char = player.Character
+    if char and cfg.farm and cfg.noclip then setNoclip(char, true) end
+end))
+
+local function stopFarmPhysics()
+    local char = player.Character
+    if not char then return end
+    setNoclip(char, false)
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum then hum.PlatformStand = false end
+end
+
+-- ========== REMOTE LEARN ==========
+local learning, log, captured = false, {}, nil
+local keywords = { "slash", "attack", "hit", "damage", "blade", "swing", "combat", "sword", "m1", "strike" }
+
+if hookmetamethod and getnamecallmethod then
+    pcall(function()
+        local wrap = newcclosure or function(f) return f end
+        local oldNC
+        oldNC = hookmetamethod(game, "__namecall", wrap(function(self, ...)
+            if learning then
+                local m = getnamecallmethod()
+                if (m == "FireServer" or m == "InvokeServer") and typeof(self) == "Instance"
+                    and not (checkcaller and checkcaller()) then
+                    log[#log + 1] = { remote = self, method = m, args = table.pack(...) }
+                end
+            end
+            return oldNC(self, ...)
+        end))
+    end)
+end
+
+local function finishLearn()
+    local best, counts, last = nil, {}, {}
+    for _, e in ipairs(log) do
+        counts[e.remote] = (counts[e.remote] or 0) + 1
+        last[e.remote] = e
+        local n = e.remote.Name:lower()
+        for _, k in ipairs(keywords) do
+            if n:find(k, 1, true) then best = e break end
+        end
+    end
+    if not best then
+        local minC = math.huge
+        for r, c in pairs(counts) do
+            if c < minC then minC, best = c, last[r] end
+        end
+    end
+    captured = best
+    if captured then
+        setStatus("remote: " .. captured.remote.Name)
+        print("[BLACKCORE] captured remote:", captured.remote:GetFullName(), captured.method, "args:", captured.args.n)
+    else
+        setStatus("nggak ada remote kecapture")
+    end
+end
+
+local function replayRemote()
+    if not (captured and captured.remote and captured.remote.Parent) then return end
+    local char = player.Character
+    local args = { n = captured.args.n }
+    for i = 1, captured.args.n do
+        local a = captured.args[i]
+        if typeof(a) == "Instance" and char and a ~= char and not a:IsDescendantOf(char) then
+            if a:IsA("BasePart") and currentNape then a = currentNape
+            elseif a:IsA("Model") and currentModel then a = currentModel
+            elseif a:IsA("Humanoid") and currentModel then a = currentModel:FindFirstChildOfClass("Humanoid") or a end
+        end
+        args[i] = a
+    end
+    local r = captured.remote
+    if captured.method == "FireServer" then
+        r:FireServer(table.unpack(args, 1, args.n))
+    else
+        task.spawn(function() r:InvokeServer(table.unpack(args, 1, args.n)) end)
+    end
+end
+
+-- ========== SLASH ==========
+local function doSlash()
+    local char = player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+    local tool = char:FindFirstChildOfClass("Tool")
+    if not tool and cfg.mTool then
+        local bp = player:FindFirstChildOfClass("Backpack")
+        tool = bp and bp:FindFirstChildOfClass("Tool")
+        if tool then hum:EquipTool(tool) end
+    end
+    if cfg.mTool and tool then pcall(function() tool:Activate() end) end
+
+    if cfg.mClick then
+        local v = workspace.CurrentCamera.ViewportSize
+        if VIM then
+            pcall(function()
+                VIM:SendMouseButtonEvent(v.X / 2, v.Y / 2, 0, true, game, 0)
+                VIM:SendMouseButtonEvent(v.X / 2, v.Y / 2, 0, false, game, 0)
+            end)
+        end
+        pcall(function()
+            VirtualUser:Button1Down(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
+            VirtualUser:Button1Up(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
+        end)
+    end
+
+    if cfg.mTouch and firetouchinterest and tool and currentNape then
+        for _, p in ipairs(tool:GetDescendants()) do
+            if p:IsA("BasePart") then
+                pcall(function()
+                    firetouchinterest(p, currentNape, 0)
+                    firetouchinterest(p, currentNape, 1)
+                end)
+            end
+        end
+    end
+
+    if cfg.mRemote and captured then pcall(replayRemote) end
+end
+
+task.spawn(function()
+    while gui.Parent do
+        task.wait(cfg.slashDelay)
+        if cfg.farm and cfg.slash and currentNape and currentNape.Parent then
+            pcall(doSlash)
+        end
+    end
+end)
+
+track(player.CharacterAdded:Connect(function() currentNape, currentModel = nil, nil end))
+
+-- ========== BUILD MENU ==========
+section("Main")
+local setFarm
+setFarm = addToggle("Auto TP Nape", false, function(v)
+    cfg.farm = v
+    if v then setStatus("nyari titan...") else stopFarmPhysics() setStatus("idle") currentNape = nil end
+end)
+addToggle("Auto Slash", true, function(v) cfg.slash = v end)
+addToggle("Noclip (anti nyangkut)", true, function(v)
+    cfg.noclip = v
+    if not v and player.Character then setNoclip(player.Character, false) end
+end)
+
+section("Posisi")
+addStepper("Jarak", cfg.back, -15, 15, 0.5, "%.1f", function(v) cfg.back = v end)
+addStepper("Tinggi", cfg.up, -15, 15, 0.5, "%.1f", function(v) cfg.up = v end)
+
+section("Slash method")
+addToggle("Tool Activate", true, function(v) cfg.mTool = v end)
+addToggle("Auto Click", true, function(v) cfg.mClick = v end)
+addToggle("Touch Hit (blade)", true, function(v) cfg.mTouch = v end)
+addToggle("Remote Replay", false, function(v) cfg.mRemote = v end)
+addStepper("Delay slash", cfg.slashDelay, 0.03, 1, 0.03, "%.2f", function(v) cfg.slashDelay = v end)
+
+section("Tools")
+local learnBtn
+learnBtn = addButton("LEARN SLASH (rekam remote)", function(b)
+    learning = not learning
+    if learning then
+        log = {}
+        b.Text = "STOP & SIMPAN (slash manual dulu)"
+        b.BackgroundColor3 = Color3.fromRGB(190, 60, 70)
+        setStatus("rekam... slash manual ke titan")
+    else
+        b.Text = "LEARN SLASH (rekam remote)"
+        b.BackgroundColor3 = C.accent
+        finishLearn()
+    end
+end)
+addButton("SCAN titan terdekat (console)", function()
+    local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    local bestModel, bestDist = nil, math.huge
+    for _, m in ipairs(workspace:GetDescendants()) do
+        if m:IsA("Model") and not Players:GetPlayerFromCharacter(m) then
+            local p = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
+            if p then
+                local d = (p.Position - hrp.Position).Magnitude
+                if d < bestDist and d > 5 then bestModel, bestDist = m, d end
+            end
+        end
+    end
+    if bestModel then
+        print("=== SCAN:", bestModel:GetFullName(), "===")
+        for _, c in ipairs(bestModel:GetDescendants()) do print(c.ClassName, c.Name) end
+        setStatus("scan: cek console")
+    end
+end)
+
+closeBtn.MouseButton1Click:Connect(function()
+    cfg.farm = false
+    learning = false
+    stopFarmPhysics()
+    for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+    gui:Destroy()
+end)
